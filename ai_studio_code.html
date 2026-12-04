@@ -1,0 +1,2392 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>IPTV Pro Player — Xtream & M3U</title>
+
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+
+  <!-- Streaming Engines (HLS + MPEG-TS for Xtream .ts & .m3u8) -->
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.15/dist/hls.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mpegts.js@1.7.3/dist/mpegts.min.js"></script>
+
+  <!-- Google Cast SDK (works on HTTPS / localhost) -->
+  <script src="https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1" async></script>
+
+  <style>
+    :root {
+      --bg-main: #090d16;
+      --bg-surface: #111827;
+      --bg-card: #1a2234;
+      --bg-hover: #243049;
+      --border: rgba(255, 255, 255, 0.08);
+      --text-primary: #f8fafc;
+      --text-secondary: #94a3b8;
+      --accent: #6366f1;
+      --accent-hover: #4f46e5;
+      --accent-2: #06b6d4;
+      --danger: #ef4444;
+      --success: #10b981;
+      --warning: #f59e0b;
+      --shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+      --radius: 14px;
+      --sidebar-w: 250px;
+      --header-h: 64px;
+    }
+
+    [data-theme="light"] {
+      --bg-main: #f1f5f9;
+      --bg-surface: #ffffff;
+      --bg-card: #ffffff;
+      --bg-hover: #e2e8f0;
+      --border: rgba(15, 23, 42, 0.1);
+      --text-primary: #0f172a;
+      --text-secondary: #475569;
+      --shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      height: 100%;
+      font-family: 'Cairo', system-ui, -apple-system, sans-serif;
+      background: var(--bg-main);
+      color: var(--text-primary);
+      overflow-x: hidden;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    button, input, select, textarea { font-family: inherit; color: inherit; }
+    button { cursor: pointer; border: none; background: none; }
+    button:focus-visible, input:focus-visible, select:focus-visible, .card:focus-visible {
+      outline: 2px solid var(--accent-2);
+      outline-offset: 2px;
+    }
+
+    .hidden { display: none !important; }
+
+    /* Scrollbars */
+    ::-webkit-scrollbar { width: 7px; height: 7px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.3); border-radius: 99px; }
+
+    /* ================= AUTH / EMAIL OTP GATE ================= */
+    #auth-screen {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      background: radial-gradient(circle at top right, rgba(99, 102, 241, 0.22), transparent 45%),
+                  radial-gradient(circle at bottom left, rgba(6, 182, 212, 0.18), transparent 45%),
+                  var(--bg-main);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .auth-box {
+      width: 100%;
+      max-width: 440px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 28px;
+      box-shadow: var(--shadow);
+    }
+    .brand-logo {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    .brand-icon {
+      width: 46px;
+      height: 46px;
+      border-radius: 13px;
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      display: grid;
+      place-items: center;
+      color: #fff;
+      font-weight: 800;
+      font-size: 20px;
+      flex-shrink: 0;
+    }
+
+    /* ================= LAYOUT ================= */
+    #app-shell {
+      display: flex;
+      min-height: 100vh;
+    }
+
+    /* Sidebar */
+    #sidebar {
+      width: var(--sidebar-w);
+      background: var(--bg-surface);
+      border-inline-end: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      padding: 16px;
+      position: fixed;
+      top: 0;
+      bottom: 0;
+      inset-inline-start: 0;
+      z-index: 50;
+      transition: transform 0.25s ease;
+    }
+    .nav-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-top: 12px;
+      flex: 1;
+      overflow-y: auto;
+    }
+    .nav-item {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 11px 14px;
+      border-radius: 12px;
+      color: var(--text-secondary);
+      font-weight: 600;
+      font-size: 14px;
+      transition: 0.2s;
+      text-align: start;
+      width: 100%;
+    }
+    .nav-item:hover { background: var(--bg-hover); color: var(--text-primary); }
+    .nav-item.active {
+      background: linear-gradient(135deg, rgba(99, 102, 241, 0.2), rgba(6, 182, 212, 0.15));
+      color: var(--accent-2);
+      border: 1px solid rgba(6, 182, 212, 0.3);
+    }
+    .nav-item svg { width: 19px; height: 19px; flex-shrink: 0; }
+
+    .playlist-switcher-box {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px;
+      margin-bottom: 10px;
+    }
+    .playlist-switcher-box label {
+      display: block;
+      font-size: 11px;
+      color: var(--text-secondary);
+      margin-bottom: 5px;
+    }
+    .playlist-select {
+      width: 100%;
+      background: var(--bg-main);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    /* Main Content */
+    #main-area {
+      flex: 1;
+      margin-inline-start: var(--sidebar-w);
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+    #topbar {
+      height: var(--header-h);
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--border);
+      padding: 0 20px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      position: sticky;
+      top: 0;
+      z-index: 40;
+    }
+    .icon-btn {
+      width: 40px;
+      height: 40px;
+      border-radius: 11px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      display: inline-grid;
+      place-items: center;
+      color: var(--text-primary);
+      transition: 0.2s;
+      flex-shrink: 0;
+    }
+    .icon-btn:hover { background: var(--bg-hover); }
+    .icon-btn svg { width: 19px; height: 19px; }
+
+    .back-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 14px;
+      border-radius: 10px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      font-size: 13px;
+      font-weight: 700;
+    }
+    .back-btn:hover { background: var(--bg-hover); }
+
+    .search-wrap {
+      flex: 1;
+      max-width: 440px;
+      position: relative;
+    }
+    .search-wrap input {
+      width: 100%;
+      background: var(--bg-main);
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 9px 38px 9px 14px;
+      font-size: 13.5px;
+    }
+    .search-wrap svg {
+      position: absolute;
+      inset-inline-start: 12px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 17px;
+      height: 17px;
+      color: var(--text-secondary);
+      pointer-events: none;
+    }
+
+    #content-view {
+      padding: 20px;
+      flex: 1;
+    }
+
+    /* Buttons & Inputs */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 10px 16px;
+      border-radius: 11px;
+      font-weight: 700;
+      font-size: 13.5px;
+      transition: 0.2s;
+    }
+    .btn-primary { background: linear-gradient(135deg, var(--accent), var(--accent-hover)); color: #fff; }
+    .btn-primary:hover { filter: brightness(1.1); }
+    .btn-secondary { background: var(--bg-card); border: 1px solid var(--border); color: var(--text-primary); }
+    .btn-secondary:hover { background: var(--bg-hover); }
+    .btn-danger { background: rgba(239, 68, 68, 0.15); color: var(--danger); border: 1px solid rgba(239, 68, 68, 0.3); }
+    .btn-success { background: rgba(16, 185, 129, 0.15); color: var(--success); border: 1px solid rgba(16, 185, 129, 0.3); }
+    .btn-sm { padding: 6px 11px; font-size: 12px; border-radius: 8px; }
+
+    .form-group { margin-bottom: 14px; }
+    .form-group label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; color: var(--text-secondary); }
+    .input {
+      width: 100%;
+      background: var(--bg-main);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 13px;
+      font-size: 14px;
+    }
+
+    /* Cards & Grids */
+    .section-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .section-title { font-size: 20px; font-weight: 800; }
+
+    .category-pills {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      padding-bottom: 10px;
+      margin-bottom: 18px;
+    }
+    .pill {
+      white-space: nowrap;
+      padding: 7px 14px;
+      border-radius: 999px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .pill.active {
+      background: var(--accent);
+      color: #fff;
+      border-color: var(--accent);
+    }
+
+    .media-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+      gap: 14px;
+    }
+    .media-grid.poster-grid {
+      grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    }
+
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      transition: transform 0.18s ease, border-color 0.18s ease;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      cursor: pointer;
+    }
+    .card:hover { transform: translateY(-3px); border-color: rgba(99, 102, 241, 0.5); }
+
+    .card-thumb {
+      width: 100%;
+      aspect-ratio: 16 / 10;
+      background: #0c1220;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      position: relative;
+    }
+    .poster-grid .card-thumb { aspect-ratio: 2 / 3; }
+    .card-thumb img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      padding: 8px;
+    }
+    .poster-grid .card-thumb img { object-fit: cover; padding: 0; }
+    .card-thumb .fallback-logo {
+      font-size: 24px;
+      font-weight: 800;
+      color: rgba(255, 255, 255, 0.25);
+      text-transform: uppercase;
+    }
+
+    .card-body { padding: 10px 12px; flex: 1; display: flex; flex-direction: column; justify-content: space-between; gap: 6px; }
+    .card-title {
+      font-size: 13.5px;
+      font-weight: 700;
+      line-height: 1.35;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .card-sub { font-size: 11.5px; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    .fav-badge {
+      position: absolute;
+      top: 8px;
+      inset-inline-end: 8px;
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      background: rgba(0, 0, 0, 0.65);
+      backdrop-filter: blur(4px);
+      display: grid;
+      place-items: center;
+      color: #cbd5e1;
+      z-index: 2;
+    }
+    .fav-badge.is-fav { color: #f43f5e; }
+
+    .progress-bar-mini {
+      position: absolute;
+      bottom: 0; left: 0; right: 0;
+      height: 4px;
+      background: rgba(255,255,255,0.2);
+    }
+    .progress-bar-mini > div { height: 100%; background: var(--accent-2); }
+
+    /* Stats / Dashboard */
+    .stats-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 14px;
+      margin-bottom: 24px;
+    }
+    .stat-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+    .stat-icon {
+      width: 44px; height: 44px; border-radius: 12px;
+      display: grid; place-items: center;
+      background: rgba(99, 102, 241, 0.15);
+      color: var(--accent-2);
+    }
+
+    /* ================= MODERN VIDEO PLAYER + FULLSCREEN OVERLAY ================= */
+    #player-modal {
+      position: fixed;
+      inset: 0;
+      z-index: 200;
+      background: #000;
+      display: flex;
+      flex-direction: column;
+    }
+    #player-stage {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      background: #000;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+    #video-el {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      background: #000;
+    }
+
+    /* Player HUD Top & Bottom */
+    .player-hud-top, .player-hud-bottom {
+      position: absolute;
+      left: 0; right: 0;
+      z-index: 20;
+      padding: 14px 18px;
+      transition: opacity 0.25s ease;
+    }
+    .player-hud-top {
+      top: 0;
+      background: linear-gradient(to bottom, rgba(0,0,0,0.85), transparent);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .player-hud-bottom {
+      bottom: 0;
+      background: linear-gradient(to top, rgba(0,0,0,0.92), rgba(0,0,0,0.5) 70%, transparent);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    #player-stage.controls-hidden .player-hud-top,
+    #player-stage.controls-hidden .player-hud-bottom {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .player-controls-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .ctrl-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .p-btn {
+      height: 36px;
+      padding: 0 11px;
+      border-radius: 9px;
+      background: rgba(255, 255, 255, 0.14);
+      backdrop-filter: blur(6px);
+      color: #fff;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12.5px;
+      font-weight: 700;
+    }
+    .p-btn:hover { background: rgba(255, 255, 255, 0.26); }
+    .p-btn.recording {
+      background: rgba(239, 68, 68, 0.9);
+      animation: pulseRec 1.2s infinite;
+    }
+    @keyframes pulseRec {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(239,68,68,0.6); }
+      50% { box-shadow: 0 0 0 8px rgba(239,68,68,0); }
+    }
+
+    .seek-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      color: #fff;
+      font-size: 12px;
+    }
+    .seek-slider {
+      flex: 1;
+      accent-color: var(--accent-2);
+      cursor: pointer;
+    }
+
+    /* EPG Banner inside player */
+    .epg-strip {
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 10px;
+      padding: 7px 12px;
+      color: #e2e8f0;
+      font-size: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    /* IN-PLAYER CHANNEL DRAWER ("إظهار قوائم القنوات عند التشغيل") */
+    #player-channel-drawer {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      inset-inline-start: 0;
+      width: min(360px, 88vw);
+      background: rgba(11, 15, 25, 0.93);
+      backdrop-filter: blur(14px);
+      border-inline-end: 1px solid rgba(255,255,255,0.14);
+      z-index: 30;
+      display: flex;
+      flex-direction: column;
+      transform: translateX(0);
+      transition: transform 0.25s ease;
+      color: #fff;
+    }
+    [dir="rtl"] #player-channel-drawer.closed { transform: translateX(105%); }
+    [dir="ltr"] #player-channel-drawer.closed { transform: translateX(-105%); }
+
+    .drawer-header {
+      padding: 14px;
+      border-bottom: 1px solid rgba(255,255,255,0.1);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .drawer-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .drawer-ch-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 9px 10px;
+      border-radius: 10px;
+      background: rgba(255,255,255,0.04);
+      color: #f8fafc;
+      text-align: start;
+      width: 100%;
+    }
+    .drawer-ch-item:hover { background: rgba(255,255,255,0.12); }
+    .drawer-ch-item.playing {
+      background: rgba(99, 102, 241, 0.32);
+      border: 1px solid var(--accent-2);
+    }
+    .drawer-ch-item img {
+      width: 38px;
+      height: 28px;
+      object-fit: contain;
+      border-radius: 6px;
+      background: #000;
+      flex-shrink: 0;
+    }
+
+    /* Modals & Toasts */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 150;
+      background: rgba(0, 0, 0, 0.72);
+      backdrop-filter: blur(4px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .modal-card {
+      width: 100%;
+      max-width: 560px;
+      max-height: 90vh;
+      overflow-y: auto;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 22px;
+      box-shadow: var(--shadow);
+    }
+
+    #toast-container {
+      position: fixed;
+      bottom: 20px;
+      inset-inline-end: 20px;
+      z-index: 10000;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-width: 340px;
+    }
+    .toast {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-inline-start: 4px solid var(--accent-2);
+      color: var(--text-primary);
+      padding: 11px 15px;
+      border-radius: 11px;
+      font-size: 13px;
+      font-weight: 600;
+      box-shadow: var(--shadow);
+    }
+    .toast.error { border-inline-start-color: var(--danger); }
+    .toast.success { border-inline-start-color: var(--success); }
+
+    /* Mobile Responsive */
+    #mobile-menu-btn { display: none; }
+    #sidebar-backdrop { display: none; }
+
+    @media (max-width: 900px) {
+      #sidebar {
+        transform: translateX(100%);
+      }
+      [dir="ltr"] #sidebar { transform: translateX(-100%); }
+      #sidebar.open { transform: translateX(0) !important; }
+      #main-area { margin-inline-start: 0; }
+      #mobile-menu-btn { display: inline-grid; }
+      #sidebar-backdrop.open {
+        display: block;
+        position: fixed;
+        inset: 0;
+        background: rgba(0,0,0,0.5);
+        z-index: 45;
+      }
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 9px;
+      border-radius: 99px;
+      font-size: 11px;
+      font-weight: 700;
+      background: rgba(99, 102, 241, 0.16);
+      color: var(--accent-2);
+    }
+    .tabs { display: flex; gap: 8px; border-bottom: 1px solid var(--border); padding-bottom: 10px; margin-bottom: 16px; flex-wrap: wrap; }
+  </style>
+</head>
+<body>
+
+  <!-- ================= 1. EMAIL OTP LOGIN GATE ================= -->
+  <div id="auth-screen">
+    <div class="auth-box">
+      <div class="brand-logo">
+        <div class="brand-icon">TV</div>
+        <div>
+          <h2 style="font-size: 20px; font-weight: 800;">IPTV Pro Player</h2>
+          <p style="font-size: 12.5px; color: var(--text-secondary);">تسجيل الدخول الآمن بالرمز عبر البريد الإلكتروني</p>
+        </div>
+      </div>
+
+      <div id="otp-step-1">
+        <div class="form-group">
+          <label>البريد الإلكتروني المعتمد للدخول</label>
+          <input id="auth-email" type="email" class="input" value="saberalma40@gmail.com" readonly />
+        </div>
+
+        <details style="margin-bottom: 14px; background: var(--bg-main); padding: 10px; border-radius: 10px; border: 1px solid var(--border);">
+          <summary style="font-size: 12.5px; font-weight: 700; cursor: pointer; color: var(--accent-2);">
+            إعدادات الإرسال التلقائي الحقيقي عبر EmailJS (اختياري)
+          </summary>
+          <div style="margin-top: 10px;">
+            <input id="ejs-service" class="input" style="margin-bottom: 6px; font-size: 12px;" placeholder="EmailJS Service ID (اختياري)" />
+            <input id="ejs-template" class="input" style="margin-bottom: 6px; font-size: 12px;" placeholder="EmailJS Template ID (اختياري)" />
+            <input id="ejs-pubkey" class="input" style="font-size: 12px;" placeholder="EmailJS Public Key (اختياري)" />
+            <p style="font-size: 11px; color: var(--text-secondary); margin-top: 6px;">
+              بدون مفاتيح EmailJS، سيعمل التطبيق في وضع المحاكاة الآمن ويعرض لك رمز التحقق هنا أو عبر تطبيق البريد.
+            </p>
+          </div>
+        </details>
+
+        <button class="btn btn-primary" style="width: 100%;" onclick="sendOtpCode()">
+          إرسال رمز الدخول إلى saberalma40@gmail.com
+        </button>
+      </div>
+
+      <div id="otp-step-2" class="hidden">
+        <div id="otp-info-banner" style="background: rgba(6,182,212,0.12); border: 1px solid rgba(6,182,212,0.3); padding: 10px 12px; border-radius: 10px; font-size: 12.5px; margin-bottom: 14px;"></div>
+        <div class="form-group">
+          <label>أدخل رمز التحقق المكوّن من 6 أرقام</label>
+          <input id="otp-input" type="text" maxlength="6" class="input" placeholder="••••••" style="text-align: center; font-size: 20px; letter-spacing: 6px; font-weight: 800;" />
+        </div>
+        <div style="display: flex; gap: 8px;">
+          <button class="btn btn-primary" style="flex: 1;" onclick="verifyOtpCode()">تأكيد الدخول</button>
+          <button class="btn btn-secondary" onclick="resetOtpStep()">رجوع</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 2. MAIN APP SHELL ================= -->
+  <div id="app-shell" class="hidden">
+    <div id="sidebar-backdrop" onclick="toggleSidebar(false)"></div>
+
+    <aside id="sidebar">
+      <div class="brand-logo" style="margin-bottom: 12px;">
+        <div class="brand-icon" style="width: 38px; height: 38px; font-size: 16px;">TV</div>
+        <div>
+          <div style="font-weight: 800; font-size: 16px;">IPTV Pro</div>
+          <div style="font-size: 11px; color: var(--text-secondary);">Xtream & M3U8</div>
+        </div>
+      </div>
+
+      <!-- Isolated Playlist Switcher -->
+      <div class="playlist-switcher-box">
+        <label data-i18n="active_playlist">القائمة النشطة (معزولة تماماً)</label>
+        <select id="active-playlist-select" class="playlist-select" onchange="switchPlaylist(this.value)"></select>
+        <div style="display: flex; gap: 6px; margin-top: 8px;">
+          <button class="btn btn-secondary btn-sm" style="flex: 1;" onclick="refreshActivePlaylist()" title="تحديث القائمة من المصدر">
+            <span data-i18n="refresh">تحديث</span>
+          </button>
+          <button class="btn btn-primary btn-sm" style="flex: 1;" onclick="navigateTo('playlists')">
+            <span data-i18n="manage">إدارة</span>
+          </button>
+        </div>
+      </div>
+
+      <nav class="nav-list">
+        <button class="nav-item active" data-view="home" onclick="navigateTo('home')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+          <span data-i18n="nav_home">الرئيسية</span>
+        </button>
+        <button class="nav-item" data-view="live" onclick="navigateTo('live')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="20" height="15" rx="2"/><polyline points="17 2 12 7 7 2"/></svg>
+          <span data-i18n="nav_live">البث المباشر</span>
+        </button>
+        <button class="nav-item" data-view="vod" onclick="navigateTo('vod')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="20" height="20" rx="2.18"/><line x1="7" y1="2" x2="7" y2="22"/><line x1="17" y1="2" x2="17" y2="22"/><line x1="2" y1="12" x2="22" y2="12"/></svg>
+          <span data-i18n="nav_vod">الأفلام (VOD)</span>
+        </button>
+        <button class="nav-item" data-view="series" onclick="navigateTo('series')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>
+          <span data-i18n="nav_series">المسلسلات</span>
+        </button>
+        <button class="nav-item" data-view="favorites" onclick="navigateTo('favorites')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+          <span data-i18n="nav_fav">المفضلة</span>
+        </button>
+        <button class="nav-item" data-view="history" onclick="navigateTo('history')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          <span data-i18n="nav_history">سجل المشاهدة</span>
+        </button>
+        <button class="nav-item" data-view="playlists" onclick="navigateTo('playlists')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+          <span data-i18n="nav_playlists">إدارة القوائم</span>
+        </button>
+        <button class="nav-item" data-view="settings" onclick="navigateTo('settings')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <span data-i18n="nav_settings">الإعدادات</span>
+        </button>
+      </nav>
+    </aside>
+
+    <div id="main-area">
+      <header id="topbar">
+        <button id="mobile-menu-btn" class="icon-btn" onclick="toggleSidebar(true)" aria-label="القائمة">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+        </button>
+
+        <!-- In-App Back Button (Never exits app) -->
+        <button id="global-back-btn" class="back-btn hidden" onclick="goBack()">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"/></svg>
+          <span data-i18n="back">رجوع</span>
+        </button>
+
+        <div class="search-wrap">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input id="global-search" type="search" placeholder="ابحث عن قناة، فيلم، أو مسلسل..." oninput="handleSearch(this.value)" />
+        </div>
+
+        <button class="icon-btn" onclick="toggleTheme()" title="الوضع الداكن / الفاتح">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/></svg>
+        </button>
+        <button class="icon-btn" onclick="toggleLanguage()" title="عربي / English" style="font-size: 12px; font-weight: 800;" id="lang-btn">EN</button>
+        <button class="icon-btn" onclick="showSubscriptionModal()" title="حالة الاشتراك">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+        </button>
+      </header>
+
+      <main id="content-view"></main>
+    </div>
+  </div>
+
+  <!-- ================= 3. MODERN VIDEO PLAYER MODAL ================= -->
+  <div id="player-modal" class="hidden">
+    <div id="player-stage" onmousemove="wakePlayerControls()" onclick="wakePlayerControls()">
+      <video id="video-el" playsinline crossorigin="anonymous"></video>
+
+      <!-- In-Player Channel Drawer ("خاصية إظهار قوائم القنوات عند التشغيل") -->
+      <aside id="player-channel-drawer" class="closed" onclick="event.stopPropagation()">
+        <div class="drawer-header">
+          <div style="display: flex; align-items: center; justify-content: space-between;">
+            <strong style="font-size: 15px;">قائمة القنوات السريعة</strong>
+            <button class="p-btn" onclick="togglePlayerDrawer(false)">✕</button>
+          </div>
+          <input id="drawer-search" class="input" style="padding: 7px 10px; font-size: 13px;" placeholder="بحث داخل القائمة الحالية..." oninput="renderPlayerDrawer()" />
+          <select id="drawer-cat-select" class="input" style="padding: 7px 10px; font-size: 12.5px;" onchange="renderPlayerDrawer()"></select>
+        </div>
+        <div id="drawer-channel-list" class="drawer-list"></div>
+      </aside>
+
+      <!-- Top HUD -->
+      <div class="player-hud-top" onclick="event.stopPropagation()">
+        <div style="display: flex; align-items: center; gap: 10px; min-width: 0;">
+          <button class="p-btn" onclick="closePlayer()">
+            <span>← رجوع للتطبيق</span>
+          </button>
+          <button class="p-btn" onclick="togglePlayerDrawer()" title="إظهار/إخفاء القنوات أثناء المشاهدة">
+            ☰ القنوات
+          </button>
+          <div style="min-width: 0;">
+            <div id="player-title" style="color: #fff; font-weight: 800; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;"></div>
+            <div id="player-subtitle" style="color: #94a3b8; font-size: 11.5px;"></div>
+          </div>
+        </div>
+
+        <div class="ctrl-group">
+          <button id="cast-btn" class="p-btn" onclick="triggerCast()" title="بث إلى التلفاز (Cast)">
+            📡 Cast
+          </button>
+          <button id="pip-btn" class="p-btn" onclick="togglePiP()" title="صورة داخل صورة">
+            🗗 PiP
+          </button>
+        </div>
+      </div>
+
+      <!-- Bottom HUD -->
+      <div class="player-hud-bottom" onclick="event.stopPropagation()">
+        <!-- EPG Info Bar -->
+        <div id="player-epg-strip" class="epg-strip hidden">
+          <span id="epg-now">الآن: جاري التحميل...</span>
+          <span id="epg-next" style="color: #94a3b8;"></span>
+        </div>
+
+        <!-- Seek Bar (shown for VOD/Series) -->
+        <div id="player-seek-row" class="seek-row hidden">
+          <span id="time-cur">00:00</span>
+          <input id="seek-slider" type="range" min="0" max="100" value="0" class="seek-slider" oninput="seekVideo(this.value)" />
+          <span id="time-dur">00:00</span>
+        </div>
+
+        <div class="player-controls-row">
+          <div class="ctrl-group">
+            <button id="play-pause-btn" class="p-btn" onclick="togglePlayPause()">⏸ إيقاف مؤقت</button>
+            <button class="p-btn" onclick="zapChannel(-1)" title="القناة السابقة">⏮ السابق</button>
+            <button class="p-btn" onclick="zapChannel(1)" title="القناة التالية">⏭ التالي</button>
+            <button id="mute-btn" class="p-btn" onclick="toggleMute()">🔊</button>
+            <input id="vol-slider" type="range" min="0" max="1" step="0.05" value="1" style="width: 75px; accent-color: var(--accent-2);" oninput="setVolume(this.value)" />
+          </div>
+
+          <div class="ctrl-group">
+            <!-- Quality / Audio / Subtitle selectors -->
+            <select id="hls-quality-select" class="p-btn hidden" onchange="setHlsQuality(this.value)" style="background: rgba(15,23,42,0.85);">
+              <option value="-1">الجودة: تلقائي</option>
+            </select>
+            <select id="hls-audio-select" class="p-btn hidden" onchange="setHlsAudio(this.value)" style="background: rgba(15,23,42,0.85);"></select>
+            <select id="hls-sub-select" class="p-btn hidden" onchange="setHlsSubtitle(this.value)" style="background: rgba(15,23,42,0.85);"></select>
+
+            <button class="p-btn" onclick="cycleAspectRatio()" title="نسبة العرض">⛶ ملائمة</button>
+
+            <!-- Record Stream Button ("خاصية التسجيل") -->
+            <button id="rec-btn" class="p-btn" onclick="toggleRecording()">
+              ⏺ تسجيل
+            </button>
+
+            <!-- Fullscreen Button ("خاصية ملء الشاشة") -->
+            <button id="fs-btn" class="p-btn" onclick="toggleFullscreen()">
+              ⛶ ملء الشاشة
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 4. GENERIC MODAL CONTAINER ================= -->
+  <div id="modal-root" class="modal-backdrop hidden" onclick="if(event.target===this) closeModal()">
+    <div id="modal-body" class="modal-card"></div>
+  </div>
+
+  <div id="toast-container"></div>
+
+  <!-- ================= APPLICATION LOGIC ================= -->
+  <script>
+    /* ------------------ TRANSLATIONS ------------------ */
+    const I18N = {
+      ar: {
+        active_playlist: 'القائمة النشطة (معزولة)',
+        refresh: 'تحديث',
+        manage: 'إدارة',
+        nav_home: 'الرئيسية',
+        nav_live: 'البث المباشر',
+        nav_vod: 'الأفلام (VOD)',
+        nav_series: 'المسلسلات',
+        nav_fav: 'المفضلة',
+        nav_history: 'سجل المشاهدة',
+        nav_playlists: 'إدارة القوائم',
+        nav_settings: 'الإعدادات',
+        back: 'رجوع'
+      },
+      en: {
+        active_playlist: 'Active Playlist (Isolated)',
+        refresh: 'Update',
+        manage: 'Manage',
+        nav_home: 'Home',
+        nav_live: 'Live TV',
+        nav_vod: 'Movies (VOD)',
+        nav_series: 'Series',
+        nav_fav: 'Favorites',
+        nav_history: 'Watch History',
+        nav_playlists: 'Playlists',
+        nav_settings: 'Settings',
+        back: 'Back'
+      }
+    };
+
+    /* ------------------ STATE & INDEXEDDB ------------------ */
+    const DB_NAME = 'IPTV_PRO_DB_V1';
+    const DB_VERSION = 1;
+    let db = null;
+
+    const state = {
+      settings: {
+        theme: 'dark',
+        lang: 'ar',
+        parentalPin: '0000',
+        corsProxy: '',
+        emailOtpEnabled: true,
+        lastActivePlaylistId: null
+      },
+      playlists: [], // Metadata only
+      activePlaylist: null,
+      catalog: {     // Strictly isolated per active playlist!
+        liveCategories: [],
+        liveStreams: [],
+        vodCategories: [],
+        vodStreams: [],
+        seriesCategories: [],
+        seriesStreams: []
+      },
+      userData: {    // Strictly isolated per active playlist!
+        favorites: [],
+        history: [],
+        lockedCategories: []
+      },
+      unlockedParentalThisSession: false,
+      viewStack: [{ view: 'home', params: {} }],
+      selectedCategory: 'all',
+      searchQuery: '',
+      player: {
+        isOpen: false,
+        item: null,
+        kind: 'live',
+        hls: null,
+        mpegts: null,
+        recorder: null,
+        recChunks: [],
+        recTimer: null,
+        recSeconds: 0,
+        hideTimer: null,
+        aspectMode: 0
+      },
+      generatedOtp: null
+    };
+
+    /* ------------------ INDEXEDDB HELPERS ------------------ */
+    function initDB() {
+      return new Promise((resolve, reject) => {
+        const req = indexedDB.open(DB_NAME, DB_VERSION);
+        req.onupgradeneeded = (e) => {
+          const d = e.target.result;
+          if (!d.objectStoreNames.contains('playlists')) d.createObjectStore('playlists', { keyPath: 'id' });
+          if (!d.objectStoreNames.contains('catalogs')) d.createObjectStore('catalogs', { keyPath: 'playlistId' });
+          if (!d.objectStoreNames.contains('userData')) d.createObjectStore('userData', { keyPath: 'playlistId' });
+          if (!d.objectStoreNames.contains('settings')) d.createObjectStore('settings', { keyPath: 'key' });
+        };
+        req.onsuccess = () => { db = req.result; resolve(db); };
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    function dbPut(store, value) {
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(store, 'readwrite');
+        tx.objectStore(store).put(value);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+    }
+    function dbGet(store, key) {
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(store, 'readonly');
+        const req = tx.objectStore(store).get(key);
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+    function dbGetAll(store) {
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(store, 'readonly');
+        const req = tx.objectStore(store).getAll();
+        req.onsuccess = () => resolve(req.result || []);
+        req.onerror = () => reject(req.error);
+      });
+    }
+    function dbDelete(store, key) {
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(store, 'readwrite');
+        tx.objectStore(store).delete(key);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+    }
+
+    /* ------------------ TOAST & UTILS ------------------ */
+    function showToast(msg, type = 'info') {
+      const wrap = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      el.className = `toast ${type}`;
+      el.textContent = msg;
+      wrap.appendChild(el);
+      setTimeout(() => el.remove(), 4000);
+    }
+
+    function escapeHtml(str = '') {
+      return String(str).replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+    }
+
+    function decodeBase64UTF8(b64) {
+      try {
+        const bin = atob(b64);
+        const bytes = Uint8Array.from(bin, c => c.charCodeAt(0));
+        return new TextDecoder('utf-8').decode(bytes);
+      } catch {
+        return b64 || '';
+      }
+    }
+
+    function formatTime(sec) {
+      if (!isFinite(sec) || sec < 0) return '00:00';
+      const h = Math.floor(sec / 3600);
+      const m = Math.floor((sec % 3600) / 60);
+      const s = Math.floor(sec % 60);
+      return h > 0
+        ? `${h}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`
+        : `${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+    }
+
+    function proxifyUrl(url) {
+      const p = (state.settings.corsProxy || '').trim();
+      if (!p || !url.startsWith('http')) return url;
+      return p + encodeURIComponent(url);
+    }
+
+    /* ------------------ 1. AUTH / EMAIL OTP SYSTEM ------------------ */
+    async function sendOtpCode() {
+      const email = document.getElementById('auth-email').value.trim();
+      const otp = String(Math.floor(100000 + Math.random() * 900000));
+      state.generatedOtp = otp;
+
+      const serviceId = document.getElementById('ejs-service').value.trim();
+      const templateId = document.getElementById('ejs-template').value.trim();
+      const pubKey = document.getElementById('ejs-pubkey').value.trim();
+
+      let realSent = false;
+      if (serviceId && templateId && pubKey) {
+        try {
+          const resp = await fetch('https://api.emailjs.com/api/v1.0/email/send', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              service_id: serviceId,
+              template_id: templateId,
+              user_id: pubKey,
+              template_params: { to_email: email, otp_code: otp, app_name: 'IPTV Pro Player' }
+            })
+          });
+          if (resp.ok) realSent = true;
+        } catch (err) {
+          console.warn('EmailJS failed:', err);
+        }
+      }
+
+      document.getElementById('otp-step-1').classList.add('hidden');
+      document.getElementById('otp-step-2').classList.remove('hidden');
+
+      const banner = document.getElementById('otp-info-banner');
+      if (realSent) {
+        banner.innerHTML = `✅ تم إرسال رمز الدخول الحقيقي إلى بريدك: <b>${escapeHtml(email)}</b>`;
+      } else {
+        banner.innerHTML = `
+          <div>📧 تم توليد رمز الدخول المخصص للبريد: <b>${escapeHtml(email)}</b></div>
+          <div style="margin-top:6px;">رمز التحقق الخاص بك (الوضع المحلي): <strong style="font-size:16px; color:var(--accent-2); letter-spacing:2px;">${otp}</strong></div>
+          <a href="mailto:${encodeURIComponent(email)}?subject=IPTV%20Pro%20OTP&body=Your%20code%20is%20${otp}" style="display:inline-block; margin-top:6px; color:var(--accent-2); text-decoration:underline; font-size:11.5px;">إرسال نسخة عبر تطبيق البريد</a>
+        `;
+      }
+    }
+
+    function verifyOtpCode() {
+      const val = document.getElementById('otp-input').value.trim();
+      if (val && val === state.generatedOtp) {
+        localStorage.setItem('iptv_pro_auth_email', 'saberalma40@gmail.com');
+        document.getElementById('auth-screen').classList.add('hidden');
+        document.getElementById('app-shell').classList.remove('hidden');
+        showToast('تم تسجيل الدخول بنجاح!', 'success');
+        bootAppAfterAuth();
+      } else {
+        showToast('رمز التحقق غير صحيح!', 'error');
+      }
+    }
+
+    function resetOtpStep() {
+      document.getElementById('otp-step-2').classList.add('hidden');
+      document.getElementById('otp-step-1').classList.remove('hidden');
+    }
+
+    /* ------------------ 2. APP BOOTSTRAP & SETTINGS ------------------ */
+    window.addEventListener('DOMContentLoaded', async () => {
+      await initDB();
+      const savedSettings = await dbGet('settings', 'main');
+      if (savedSettings && savedSettings.value) {
+        Object.assign(state.settings, savedSettings.value);
+      }
+      applyThemeAndLang();
+
+      const loggedEmail = localStorage.getItem('iptv_pro_auth_email');
+      if (!state.settings.emailOtpEnabled || loggedEmail === 'saberalma40@gmail.com') {
+        document.getElementById('auth-screen').classList.add('hidden');
+        document.getElementById('app-shell').classList.remove('hidden');
+        bootAppAfterAuth();
+      }
+
+      // Browser Hardware Back Button Interception (Prevents exiting app!)
+      history.replaceState({ appDepth: 0 }, '');
+      window.addEventListener('popstate', () => {
+        if (state.player.isOpen) {
+          closePlayer(true);
+          history.pushState({ appDepth: state.viewStack.length }, '');
+          return;
+        }
+        if (state.viewStack.length > 1) {
+          goBack(true);
+        } else {
+          // Keep user inside the app rather than exiting accidentally
+          history.pushState({ appDepth: 0 }, '');
+          showToast('أنت في الصفحة الرئيسية للتطبيق');
+        }
+      });
+    });
+
+    async function bootAppAfterAuth() {
+      state.playlists = await dbGetAll('playlists');
+      if (state.playlists.length === 0) {
+        // Seed a legal demo playlist so the user can test immediately!
+        await addDemoPlaylist(true);
+      }
+      renderPlaylistSelector();
+      const targetId = state.settings.lastActivePlaylistId || state.playlists[0]?.id;
+      if (targetId) {
+        await switchPlaylist(targetId, true);
+      }
+      renderCurrentView();
+    }
+
+    async function saveSettings() {
+      await dbPut('settings', { key: 'main', value: state.settings });
+    }
+
+    function applyThemeAndLang() {
+      document.documentElement.setAttribute('data-theme', state.settings.theme);
+      document.documentElement.setAttribute('dir', state.settings.lang === 'ar' ? 'rtl' : 'ltr');
+      document.documentElement.setAttribute('lang', state.settings.lang);
+      document.getElementById('lang-btn').textContent = state.settings.lang === 'ar' ? 'EN' : 'عربي';
+
+      const dict = I18N[state.settings.lang];
+      document.querySelectorAll('[data-i18n]').forEach(el => {
+        const k = el.getAttribute('data-i18n');
+        if (dict[k]) el.textContent = dict[k];
+      });
+    }
+
+    async function toggleTheme() {
+      state.settings.theme = state.settings.theme === 'dark' ? 'light' : 'dark';
+      applyThemeAndLang();
+      await saveSettings();
+    }
+
+    async function toggleLanguage() {
+      state.settings.lang = state.settings.lang === 'ar' ? 'en' : 'ar';
+      applyThemeAndLang();
+      await saveSettings();
+      renderCurrentView();
+    }
+
+    function toggleSidebar(open) {
+      document.getElementById('sidebar').classList.toggle('open', open);
+      document.getElementById('sidebar-backdrop').classList.toggle('open', open);
+    }
+
+    /* ------------------ 3. NAVIGATION (IN-APP BACK STACK) ------------------ */
+    function navigateTo(view, params = {}) {
+      toggleSidebar(false);
+      state.selectedCategory = 'all';
+      state.searchQuery = '';
+      document.getElementById('global-search').value = '';
+
+      const top = state.viewStack[state.viewStack.length - 1];
+      if (!top || top.view !== view || JSON.stringify(top.params) !== JSON.stringify(params)) {
+        state.viewStack.push({ view, params });
+        history.pushState({ appDepth: state.viewStack.length }, '');
+      }
+      renderCurrentView();
+    }
+
+    function goBack(fromPopstate = false) {
+      if (state.viewStack.length > 1) {
+        state.viewStack.pop();
+        state.selectedCategory = 'all';
+        renderCurrentView();
+        if (!fromPopstate) {
+          // Keep browser history synchronized
+        }
+      }
+    }
+
+    function updateNavHighlights(activeView) {
+      document.querySelectorAll('.nav-item').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.view === activeView);
+      });
+      document.getElementById('global-back-btn').classList.toggle('hidden', state.viewStack.length <= 1);
+    }
+
+    function handleSearch(q) {
+      state.searchQuery = q.trim().toLowerCase();
+      renderCurrentView();
+    }
+
+    /* ------------------ 4. PLAYLIST ISOLATION & LOADING ONCE ------------------ */
+    function renderPlaylistSelector() {
+      const sel = document.getElementById('active-playlist-select');
+      if (!state.playlists.length) {
+        sel.innerHTML = `<option value="">لا توجد قوائم</option>`;
+        return;
+      }
+      sel.innerHTML = state.playlists.map(p =>
+        `<option value="${p.id}" ${state.activePlaylist?.id === p.id ? 'selected' : ''}>${escapeHtml(p.name)} (${p.type.toUpperCase()})</option>`
+      ).join('');
+    }
+
+    async function switchPlaylist(playlistId, silent = false) {
+      const pl = state.playlists.find(p => p.id === playlistId);
+      if (!pl) return;
+
+      state.activePlaylist = pl;
+      state.settings.lastActivePlaylistId = pl.id;
+      await saveSettings();
+      renderPlaylistSelector();
+
+      // Load ONLY this playlist's cached catalog from IndexedDB ("تحميل القوائم مرة واحدة" + "عدم تداخل القوائم")
+      const cachedCatalog = await dbGet('catalogs', pl.id);
+      if (cachedCatalog) {
+        state.catalog = cachedCatalog;
+      } else {
+        await fetchAndStorePlaylistCatalog(pl);
+      }
+
+      // Load ONLY this playlist's favorites, watch history & parental locks
+      const uData = await dbGet('userData', pl.id);
+      state.userData = uData || { playlistId: pl.id, favorites: [], history: [], lockedCategories: [] };
+
+      state.selectedCategory = 'all';
+      if (!silent) {
+        showToast(`تم التبديل إلى قائمة: ${pl.name}`, 'success');
+        renderCurrentView();
+      }
+    }
+
+    async function refreshActivePlaylist() {
+      if (!state.activePlaylist) return;
+      if (state.activePlaylist.type === 'm3u-file') {
+        showToast('قائمة الملف المحلي لا تحتاج للتحديث من الإنترنت', 'info');
+        return;
+      }
+      await fetchAndStorePlaylistCatalog(state.activePlaylist);
+      showToast('تم تحديث القائمة بنجاح!', 'success');
+      renderCurrentView();
+    }
+
+    async function fetchAndStorePlaylistCatalog(pl) {
+      showToast(`جاري تحميل بيانات "${pl.name}" لأول مرة...`);
+      let catalog = {
+        playlistId: pl.id,
+        liveCategories: [],
+        liveStreams: [],
+        vodCategories: [],
+        vodStreams: [],
+        seriesCategories: [],
+        seriesStreams: []
+      };
+
+      try {
+        if (pl.type === 'xtream') {
+          const base = `${pl.server.replace(/\/$/, '')}/player_api.php?username=${encodeURIComponent(pl.username)}&password=${encodeURIComponent(pl.password)}`;
+          const [infoRes, lc, ls, vc, vs, sc, ss] = await Promise.all([
+            fetch(proxifyUrl(base)).then(r => r.json()).catch(() => null),
+            fetch(proxifyUrl(`${base}&action=get_live_categories`)).then(r => r.json()).catch(() => []),
+            fetch(proxifyUrl(`${base}&action=get_live_streams`)).then(r => r.json()).catch(() => []),
+            fetch(proxifyUrl(`${base}&action=get_vod_categories`)).then(r => r.json()).catch(() => []),
+            fetch(proxifyUrl(`${base}&action=get_vod_streams`)).then(r => r.json()).catch(() => []),
+            fetch(proxifyUrl(`${base}&action=get_series_categories`)).then(r => r.json()).catch(() => []),
+            fetch(proxifyUrl(`${base}&action=get_series_streams`)).then(r => r.json()).catch(() => [])
+          ]);
+
+          if (infoRes && infoRes.user_info) {
+            pl.accountInfo = infoRes.user_info;
+            await dbPut('playlists', pl);
+          }
+
+          catalog.liveCategories = Array.isArray(lc) ? lc.map(c => ({ id: String(c.category_id), name: c.category_name })) : [];
+          catalog.liveStreams = Array.isArray(ls) ? ls.map(s => ({
+            id: `live_${s.stream_id}`,
+            streamId: s.stream_id,
+            name: s.name,
+            logo: s.stream_icon || '',
+            categoryId: String(s.category_id || 'uncat'),
+            epgId: s.epg_channel_id || '',
+            url: `${pl.server.replace(/\/$/, '')}/live/${pl.username}/${pl.password}/${s.stream_id}.m3u8`,
+            fallbackTsUrl: `${pl.server.replace(/\/$/, '')}/${pl.username}/${pl.password}/${s.stream_id}`,
+            kind: 'live'
+          })) : [];
+
+          catalog.vodCategories = Array.isArray(vc) ? vc.map(c => ({ id: String(c.category_id), name: c.category_name })) : [];
+          catalog.vodStreams = Array.isArray(vs) ? vs.map(v => ({
+            id: `vod_${v.stream_id}`,
+            streamId: v.stream_id,
+            name: v.name,
+            logo: v.stream_icon || '',
+            categoryId: String(v.category_id || 'uncat'),
+            rating: v.rating || '',
+            ext: v.container_extension || 'mp4',
+            url: `${pl.server.replace(/\/$/, '')}/movie/${pl.username}/${pl.password}/${v.stream_id}.${v.container_extension || 'mp4'}`,
+            kind: 'vod'
+          })) : [];
+
+          catalog.seriesCategories = Array.isArray(sc) ? sc.map(c => ({ id: String(c.category_id), name: c.category_name })) : [];
+          catalog.seriesStreams = Array.isArray(ss) ? ss.map(sr => ({
+            id: `series_${sr.series_id}`,
+            seriesId: sr.series_id,
+            name: sr.name,
+            logo: sr.cover || '',
+            categoryId: String(sr.category_id || 'uncat'),
+            plot: sr.plot || '',
+            rating: sr.rating || '',
+            kind: 'series'
+          })) : [];
+        } else if (pl.type === 'm3u-url') {
+          const text = await fetch(proxifyUrl(pl.m3uUrl)).then(r => r.text());
+          catalog = parseM3U(text, pl.id);
+        } else if (pl.type === 'm3u-file' && pl.rawText) {
+          catalog = parseM3U(pl.rawText, pl.id);
+        }
+
+        pl.lastUpdated = Date.now();
+        await dbPut('playlists', pl);
+        await dbPut('catalogs', catalog);
+        state.catalog = catalog;
+      } catch (err) {
+        console.error(err);
+        showToast('تعذر تحميل القائمة. تأكد من الرابط أو فعّل CORS Proxy في الإعدادات.', 'error');
+      }
+    }
+
+    function parseM3U(text, playlistId) {
+      const lines = text.split(/\r?\n/);
+      const liveCatMap = new Map();
+      const vodCatMap = new Map();
+      const liveStreams = [];
+      const vodStreams = [];
+
+      let currentMeta = null;
+      let idx = 0;
+
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i].trim();
+        if (!line) continue;
+
+        if (line.startsWith('#EXTINF:')) {
+          const nameMatch = line.split(',');
+          const name = nameMatch.length > 1 ? nameMatch.slice(1).join(',').trim() : `Channel ${++idx}`;
+          const logo = (line.match(/tvg-logo="([^"]*)"/i) || [])[1] || '';
+          const group = (line.match(/group-title="([^"]*)"/i) || [])[1] || 'عام';
+          const epgId = (line.match(/tvg-id="([^"]*)"/i) || [])[1] || '';
+          currentMeta = { name, logo, group, epgId };
+        } else if (line.startsWith('#EXTGRP:') && currentMeta) {
+          currentMeta.group = line.replace('#EXTGRP:', '').trim() || currentMeta.group;
+        } else if (!line.startsWith('#') && currentMeta) {
+          const url = line;
+          const isVod = /\.(mp4|mkv|avi|mov)(\?|$)/i.test(url) || /movie|vod|فيلم|أفلام/i.test(currentMeta.group);
+          const catId = 'cat_' + currentMeta.group;
+
+          if (isVod) {
+            vodCatMap.set(catId, { id: catId, name: currentMeta.group });
+            vodStreams.push({
+              id: `m3u_vod_${++idx}`,
+              name: currentMeta.name,
+              logo: currentMeta.logo,
+              categoryId: catId,
+              url,
+              kind: 'vod'
+            });
+          } else {
+            liveCatMap.set(catId, { id: catId, name: currentMeta.group });
+            liveStreams.push({
+              id: `m3u_live_${++idx}`,
+              name: currentMeta.name,
+              logo: currentMeta.logo,
+              categoryId: catId,
+              epgId: currentMeta.epgId,
+              url,
+              kind: 'live'
+            });
+          }
+          currentMeta = null;
+        }
+      }
+
+      return {
+        playlistId,
+        liveCategories: Array.from(liveCatMap.values()),
+        liveStreams,
+        vodCategories: Array.from(vodCatMap.values()),
+        vodStreams,
+        seriesCategories: [],
+        seriesStreams: []
+      };
+    }
+
+    async function addDemoPlaylist(silent = false) {
+      const demoM3U = `#EXTM3U
+#EXTINF:-1 tvg-logo="https://upload.wikimedia.org/wikipedia/commons/c/c5/Big_buck_bunny_poster_big.jpg" group-title="قنوات تجريبية HLS",Mux Test Stream 4K (HLS)
+https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+#EXTINF:-1 tvg-logo="https://peach.blender.org/wp-content/uploads/title_anouncement.jpg" group-title="قنوات تجريبية HLS",BipBop Apple Stream
+https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8
+#EXTINF:-1 tvg-logo="https://upload.wikimedia.org/wikipedia/commons/8/8f/Sintel_poster.jpg" group-title="أفلام مفتوحة المصدر",Sintel (Open Movie MP4)
+https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/Sintel.mp4
+#EXTINF:-1 tvg-logo="https://upload.wikimedia.org/wikipedia/commons/c/c5/Big_buck_bunny_poster_big.jpg" group-title="أفلام مفتوحة المصدر",Big Buck Bunny (MP4)
+https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4`;
+
+      const pl = {
+        id: 'demo_playlist_1',
+        name: 'قائمة تجريبية مجانية (HLS & MP4)',
+        type: 'm3u-file',
+        rawText: demoM3U,
+        createdAt: Date.now()
+      };
+      await dbPut('playlists', pl);
+      const cat = parseM3U(demoM3U, pl.id);
+      await dbPut('catalogs', cat);
+      state.playlists = await dbGetAll('playlists');
+      if (!silent) {
+        await switchPlaylist(pl.id);
+        renderPlaylistSelector();
+        navigateTo('home');
+      }
+    }
+
+    /* ------------------ 5. USER DATA (FAVORITES / HISTORY / PARENTAL) ------------------ */
+    async function saveUserData() {
+      if (!state.activePlaylist) return;
+      state.userData.playlistId = state.activePlaylist.id;
+      await dbPut('userData', state.userData);
+    }
+
+    async function toggleFavorite(item, e) {
+      if (e) e.stopPropagation();
+      const idx = state.userData.favorites.findIndex(f => f.id === item.id);
+      if (idx >= 0) {
+        state.userData.favorites.splice(idx, 1);
+        showToast('تمت الإزالة من المفضلة');
+      } else {
+        state.userData.favorites.unshift(item);
+        showToast('تمت الإضافة إلى المفضلة', 'success');
+      }
+      await saveUserData();
+      renderCurrentView();
+    }
+
+    async function recordWatchHistory(item, position = 0, duration = 0) {
+      const existingIdx = state.userData.history.findIndex(h => h.id === item.id);
+      const entry = { ...item, watchedAt: Date.now(), position, duration };
+      if (existingIdx >= 0) state.userData.history.splice(existingIdx, 1);
+      state.userData.history.unshift(entry);
+      if (state.userData.history.length > 60) state.userData.history.length = 60;
+      await saveUserData();
+    }
+
+    function isCategoryLocked(catId) {
+      return (state.userData.lockedCategories || []).includes(catId) && !state.unlockedParentalThisSession;
+    }
+
+    function promptParentalUnlock(catId, callback) {
+      if (!isCategoryLocked(catId)) return callback();
+      const pin = prompt('هذا التصنيف محمي بقفل الأهل. أدخل الرمز السري:');
+      if (pin === state.settings.parentalPin) {
+        state.unlockedParentalThisSession = true;
+        showToast('تم فتح قفل الأهل لهذه الجلسة', 'success');
+        callback();
+      } else if (pin !== null) {
+        showToast('الرمز السري غير صحيح!', 'error');
+      }
+    }
+
+    /* ------------------ 6. RENDERING VIEWS ------------------ */
+    function renderCurrentView() {
+      const current = state.viewStack[state.viewStack.length - 1] || { view: 'home', params: {} };
+      updateNavHighlights(current.view);
+      const root = document.getElementById('content-view');
+
+      switch (current.view) {
+        case 'home': renderHome(root); break;
+        case 'live': renderMediaBrowser(root, 'live'); break;
+        case 'vod': renderMediaBrowser(root, 'vod'); break;
+        case 'series': renderMediaBrowser(root, 'series'); break;
+        case 'series-detail': renderSeriesDetail(root, current.params.series); break;
+        case 'favorites': renderSavedList(root, 'favorites'); break;
+        case 'history': renderSavedList(root, 'history'); break;
+        case 'playlists': renderPlaylistsManager(root); break;
+        case 'settings': renderSettingsView(root); break;
+        default: renderHome(root);
+      }
+    }
+
+    function renderHome(root) {
+      const pl = state.activePlaylist;
+      const c = state.catalog;
+      const recent = (state.userData.history || []).slice(0, 8);
+
+      root.innerHTML = `
+        <div class="section-header">
+          <div>
+            <h1 class="section-title">مرحباً بك في IPTV Pro</h1>
+            <p style="font-size:13px; color:var(--text-secondary);">القائمة الحالية: <b>${escapeHtml(pl?.name || 'غير محددة')}</b></p>
+          </div>
+          <button class="btn btn-primary" onclick="navigateTo('playlists')">+ إضافة قائمة جديدة</button>
+        </div>
+
+        <div class="stats-row">
+          <div class="stat-card" style="cursor:pointer;" onclick="navigateTo('live')">
+            <div class="stat-icon">📺</div>
+            <div><div style="font-size:22px;font-weight:800;">${c.liveStreams.length}</div><div style="font-size:12px;color:var(--text-secondary);">قناة مباشرة</div></div>
+          </div>
+          <div class="stat-card" style="cursor:pointer;" onclick="navigateTo('vod')">
+            <div class="stat-icon">🎬</div>
+            <div><div style="font-size:22px;font-weight:800;">${c.vodStreams.length}</div><div style="font-size:12px;color:var(--text-secondary);">فيلم (VOD)</div></div>
+          </div>
+          <div class="stat-card" style="cursor:pointer;" onclick="navigateTo('series')">
+            <div class="stat-icon">🎞️</div>
+            <div><div style="font-size:22px;font-weight:800;">${c.seriesStreams.length}</div><div style="font-size:12px;color:var(--text-secondary);">مسلسل</div></div>
+          </div>
+          <div class="stat-card" style="cursor:pointer;" onclick="navigateTo('favorites')">
+            <div class="stat-icon">❤️</div>
+            <div><div style="font-size:22px;font-weight:800;">${state.userData.favorites.length}</div><div style="font-size:12px;color:var(--text-secondary);">في المفضلة</div></div>
+          </div>
+        </div>
+
+        ${recent.length ? `
+          <div class="section-header"><h2 style="font-size:17px;font-weight:800;">استكمال المشاهدة الأخيرة</h2></div>
+          <div class="media-grid" style="margin-bottom:24px;">
+            ${recent.map(item => buildMediaCardHTML(item)).join('')}
+          </div>
+        ` : ''}
+
+        <div class="section-header">
+          <h2 style="font-size:17px;font-weight:800;">أبرز القنوات المباشرة</h2>
+          <button class="btn btn-secondary btn-sm" onclick="navigateTo('live')">عرض الكل</button>
+        </div>
+        <div class="media-grid">
+          ${c.liveStreams.slice(0, 12).map(item => buildMediaCardHTML(item)).join('') || '<p style="color:var(--text-secondary);">لا توجد قنوات في هذه القائمة بعد.</p>'}
+        </div>
+      `;
+    }
+
+    function renderMediaBrowser(root, kind) {
+      const cats = kind === 'live' ? state.catalog.liveCategories
+                 : kind === 'vod' ? state.catalog.vodCategories
+                 : state.catalog.seriesCategories;
+      let items = kind === 'live' ? state.catalog.liveStreams
+                : kind === 'vod' ? state.catalog.vodStreams
+                : state.catalog.seriesStreams;
+
+      if (state.selectedCategory !== 'all') {
+        items = items.filter(i => i.categoryId === state.selectedCategory);
+      } else {
+        // Hide locked categories from 'all' unless unlocked
+        items = items.filter(i => !isCategoryLocked(i.categoryId));
+      }
+
+      if (state.searchQuery) {
+        items = items.filter(i => i.name.toLowerCase().includes(state.searchQuery));
+      }
+
+      const titles = { live: 'البث المباشر', vod: 'الأفلام (VOD)', series: 'المسلسلات' };
+      const shownItems = items.slice(0, 150);
+
+      root.innerHTML = `
+        <div class="section-header">
+          <h1 class="section-title">${titles[kind]} <span class="badge">${items.length}</span></h1>
+          ${state.selectedCategory !== 'all' ? `
+            <button class="btn btn-secondary btn-sm" onclick="toggleCategoryLock('${escapeHtml(state.selectedCategory)}')">
+              🔒 ${(state.userData.lockedCategories || []).includes(state.selectedCategory) ? 'إلغاء قفل الفئة' : 'قفل الفئة برمز'}
+            </button>
+          ` : ''}
+        </div>
+
+        <div class="category-pills">
+          <button class="pill ${state.selectedCategory === 'all' ? 'active' : ''}" onclick="selectCategory('all')">الكل</button>
+          ${cats.map(c => `
+            <button class="pill ${state.selectedCategory === c.id ? 'active' : ''}" onclick="selectCategory('${escapeHtml(c.id)}')">
+              ${(state.userData.lockedCategories || []).includes(c.id) ? '🔒 ' : ''}${escapeHtml(c.name)}
+            </button>
+          `).join('')}
+        </div>
+
+        <div class="media-grid ${kind !== 'live' ? 'poster-grid' : ''}">
+          ${shownItems.map(item => buildMediaCardHTML(item)).join('') || '<p style="color:var(--text-secondary);">لا توجد نتائج مطابقة.</p>'}
+        </div>
+        ${items.length > 150 ? `<p style="text-align:center;color:var(--text-secondary);margin-top:16px;font-size:12.5px;">يتم عرض أول 150 عنصراً — استخدم البحث أو التصنيفات للوصول السريع.</p>` : ''}
+      `;
+    }
+
+    function selectCategory(catId) {
+      if (catId !== 'all' && isCategoryLocked(catId)) {
+        promptParentalUnlock(catId, () => {
+          state.selectedCategory = catId;
+          renderCurrentView();
+        });
+        return;
+      }
+      state.selectedCategory = catId;
+      renderCurrentView();
+    }
+
+    async function toggleCategoryLock(catId) {
+      const list = state.userData.lockedCategories || [];
+      const idx = list.indexOf(catId);
+      if (idx >= 0) {
+        list.splice(idx, 1);
+        showToast('تم إلغاء قفل الفئة');
+      } else {
+        list.push(catId);
+        showToast('تم قفل الفئة بقفل الأهل', 'success');
+      }
+      state.userData.lockedCategories = list;
+      await saveUserData();
+      renderCurrentView();
+    }
+
+    function buildMediaCardHTML(item) {
+      const isFav = state.userData.favorites.some(f => f.id === item.id);
+      const hist = state.userData.history.find(h => h.id === item.id);
+      const pct = hist && hist.duration > 0 ? Math.min(100, Math.round((hist.position / hist.duration) * 100)) : 0;
+      const safeItem = encodeURIComponent(JSON.stringify(item));
+
+      return `
+        <div class="card" tabindex="0" onclick="handleCardClick('${safeItem}')">
+          <div class="card-thumb">
+            ${item.logo
+              ? `<img src="${escapeHtml(item.logo)}" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='block';" /><div class="fallback-logo" style="display:none;">${escapeHtml(item.name.slice(0,2))}</div>`
+              : `<div class="fallback-logo">${escapeHtml(item.name.slice(0,2))}</div>`}
+            <button class="fav-badge ${isFav ? 'is-fav' : ''}" onclick="toggleFavorite(JSON.parse(decodeURIComponent('${safeItem}')), event)" title="المفضلة">♥</button>
+            ${pct > 2 ? `<div class="progress-bar-mini"><div style="width:${pct}%"></div></div>` : ''}
+          </div>
+          <div class="card-body">
+            <div class="card-title">${escapeHtml(item.name)}</div>
+            <div class="card-sub">${item.kind === 'live' ? 'بث مباشر' : item.kind === 'vod' ? 'فيلم' : 'مسلسل'} ${item.rating ? `• ★ ${item.rating}` : ''}</div>
+          </div>
+        </div>
+      `;
+    }
+
+    function handleCardClick(encoded) {
+      const item = JSON.parse(decodeURIComponent(encoded));
+      if (item.kind === 'series') {
+        navigateTo('series-detail', { series: item });
+      } else {
+        openPlayer(item);
+      }
+    }
+
+    async function renderSeriesDetail(root, series) {
+      root.innerHTML = `<div class="section-header"><h1 class="section-title">${escapeHtml(series.name)}</h1></div><p style="color:var(--text-secondary);">جاري جلب المواسم والحلقات...</p>`;
+      const pl = state.activePlaylist;
+      if (!pl || pl.type !== 'xtream') {
+        root.innerHTML += '<p>تفاصيل المواسم متوفرة لحسابات Xtream Codes.</p>';
+        return;
+      }
+
+      try {
+        const url = `${pl.server.replace(/\/$/, '')}/player_api.php?username=${encodeURIComponent(pl.username)}&password=${encodeURIComponent(pl.password)}&action=get_series_info&series_id=${series.seriesId}`;
+        const data = await fetch(proxifyUrl(url)).then(r => r.json());
+        const episodesBySeason = data.episodes || {};
+        const seasons = Object.keys(episodesBySeason);
+
+        root.innerHTML = `
+          <div style="display:flex; gap:18px; flex-wrap:wrap; margin-bottom:22px; background:var(--bg-card); padding:18px; border-radius:16px; border:1px solid var(--border);">
+            ${series.logo ? `<img src="${escapeHtml(series.logo)}" style="width:140px; border-radius:12px; object-fit:cover;">` : ''}
+            <div style="flex:1; min-width:220px;">
+              <h1 style="font-size:22px; font-weight:800; margin-bottom:8px;">${escapeHtml(series.name)}</h1>
+              <p style="font-size:13.5px; color:var(--text-secondary); line-height:1.6;">${escapeHtml(series.plot || 'لا يوجد وصف متاح.')}</p>
+            </div>
+          </div>
+          ${seasons.map(sNum => `
+            <div style="margin-bottom:20px;">
+              <h3 style="margin-bottom:10px; font-weight:800;">الموسم ${escapeHtml(sNum)}</h3>
+              <div class="media-grid">
+                ${(episodesBySeason[sNum] || []).map(ep => {
+                  const epObj = {
+                    id: `ep_${ep.id}`,
+                    name: `${series.name} - S${sNum}E${ep.episode_num} ${ep.title || ''}`,
+                    logo: series.logo || '',
+                    url: `${pl.server.replace(/\/$/, '')}/series/${pl.username}/${pl.password}/${ep.id}.${ep.container_extension || 'mp4'}`,
+                    kind: 'vod'
+                  };
+                  const enc = encodeURIComponent(JSON.stringify(epObj));
+                  return `
+                    <div class="card" onclick="openPlayer(JSON.parse(decodeURIComponent('${enc}')))">
+                      <div class="card-body">
+                        <div class="card-title">الحلقة ${ep.episode_num}: ${escapeHtml(ep.title || '')}</div>
+                        <div class="card-sub">اضغط للمشاهدة</div>
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+          `).join('') || '<p>لم يتم العثور على حلقات.</p>'}
+        `;
+      } catch (err) {
+        root.innerHTML = `<p style="color:var(--danger);">تعذر جلب الحلقات. تحقق من الاتصال أو CORS.</p>`;
+      }
+    }
+
+    function renderSavedList(root, key) {
+      let items = state.userData[key] || [];
+      if (state.searchQuery) items = items.filter(i => i.name.toLowerCase().includes(state.searchQuery));
+      const title = key === 'favorites' ? 'المفضلة (للقائمة الحالية فقط)' : 'سجل المشاهدة الأخيرة (للقائمة الحالية فقط)';
+
+      root.innerHTML = `
+        <div class="section-header">
+          <h1 class="section-title">${title} <span class="badge">${items.length}</span></h1>
+          ${items.length ? `<button class="btn btn-danger btn-sm" onclick="clearUserDataList('${key}')">مسح السجل</button>` : ''}
+        </div>
+        <div class="media-grid">
+          ${items.map(i => buildMediaCardHTML(i)).join('') || '<p style="color:var(--text-secondary);">القائمة فارغة.</p>'}
+        </div>
+      `;
+    }
+
+    async function clearUserDataList(key) {
+      state.userData[key] = [];
+      await saveUserData();
+      renderCurrentView();
+    }
+
+    /* ------------------ 7. PLAYLISTS MANAGER ------------------ */
+    function renderPlaylistsManager(root) {
+      root.innerHTML = `
+        <div class="section-header">
+          <h1 class="section-title">إدارة القوائم والحسابات (كل قائمة على حدة)</h1>
+          <button class="btn btn-secondary btn-sm" onclick="addDemoPlaylist()">+ إضافة قائمة تجريبية</button>
+        </div>
+
+        <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap:18px; margin-bottom:24px;">
+          <!-- Xtream Codes Form -->
+          <div style="background:var(--bg-card); border:1px solid var(--border); border-radius:16px; padding:18px;">
+            <h3 style="margin-bottom:12px;">إضافة حساب Xtream Codes</h3>
+            <div class="form-group"><label>اسم القائمة</label><input id="xt-name" class="input" placeholder="مثال: اشتراكي الرئيسي" /></div>
+            <div class="form-group"><label>رابط الخادم (Server URL)</label><input id="xt-server" class="input" placeholder="http://example.com:8080" /></div>
+            <div class="form-group"><label>اسم المستخدم</label><input id="xt-user" class="input" /></div>
+            <div class="form-group"><label>كلمة المرور</label><input id="xt-pass" type="password" class="input" /></div>
+            <button class="btn btn-primary" style="width:100%;" onclick="addXtreamPlaylist()">إضافة وتحميل القائمة</button>
+          </div>
+
+          <!-- M3U URL & File Form -->
+          <div style="background:var(--bg-card); border:1px solid var(--border); border-radius:16px; padding:18px;">
+            <h3 style="margin-bottom:12px;">إضافة رابط أو ملف M3U / M3U8</h3>
+            <div class="form-group"><label>اسم القائمة</label><input id="m3u-name" class="input" placeholder="مثال: قنواتي M3U" /></div>
+            <div class="form-group"><label>رابط M3U / M3U8 مباشر</label><input id="m3u-url" class="input" placeholder="https://.../playlist.m3u8" /></div>
+            <button class="btn btn-primary" style="width:100%; margin-bottom:14px;" onclick="addM3uUrlPlaylist()">إضافة من الرابط</button>
+            <hr style="border:0; border-top:1px solid var(--border); margin:12px 0;" />
+            <div class="form-group">
+              <label>أو رفع ملف M3U من جهازك</label>
+              <input id="m3u-file" type="file" accept=".m3u,.m3u8,.txt" class="input" onchange="addM3uFilePlaylist(this)" />
+            </div>
+          </div>
+        </div>
+
+        <h3 style="margin-bottom:12px;">القوائم المحفوظة (${state.playlists.length})</h3>
+        <div style="display:flex; flex-direction:column; gap:10px;">
+          ${state.playlists.map(p => `
+            <div style="background:var(--bg-card); border:1px solid ${state.activePlaylist?.id === p.id ? 'var(--accent-2)' : 'var(--border)'}; border-radius:14px; padding:14px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;">
+              <div>
+                <div style="font-weight:800; font-size:15px;">${escapeHtml(p.name)} <span class="badge">${p.type.toUpperCase()}</span></div>
+                <div style="font-size:12px; color:var(--text-secondary);">آخر تحديث: ${p.lastUpdated ? new Date(p.lastUpdated).toLocaleString('ar') : 'الآن'}</div>
+              </div>
+              <div style="display:flex; gap:8px;">
+                <button class="btn btn-primary btn-sm" onclick="switchPlaylist('${p.id}')">تفعيل</button>
+                <button class="btn btn-danger btn-sm" onclick="deletePlaylist('${p.id}')">حذف</button>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    async function addXtreamPlaylist() {
+      const name = document.getElementById('xt-name').value.trim() || 'حساب Xtream';
+      const server = document.getElementById('xt-server').value.trim();
+      const username = document.getElementById('xt-user').value.trim();
+      const password = document.getElementById('xt-pass').value.trim();
+      if (!server || !username || !password) return showToast('أكمل جميع حقول Xtream', 'error');
+
+      const pl = { id: 'pl_' + Date.now(), name, type: 'xtream', server, username, password, createdAt: Date.now() };
+      await dbPut('playlists', pl);
+      state.playlists = await dbGetAll('playlists');
+      await switchPlaylist(pl.id);
+      renderCurrentView();
+    }
+
+    async function addM3uUrlPlaylist() {
+      const name = document.getElementById('m3u-name').value.trim() || 'قائمة M3U';
+      const m3uUrl = document.getElementById('m3u-url').value.trim();
+      if (!m3uUrl) return showToast('أدخل رابط M3U', 'error');
+
+      const pl = { id: 'pl_' + Date.now(), name, type: 'm3u-url', m3uUrl, createdAt: Date.now() };
+      await dbPut('playlists', pl);
+      state.playlists = await dbGetAll('playlists');
+      await switchPlaylist(pl.id);
+      renderCurrentView();
+    }
+
+    async function addM3uFilePlaylist(input) {
+      const file = input.files[0];
+      if (!file) return;
+      const rawText = await file.text();
+      const pl = {
+        id: 'pl_' + Date.now(),
+        name: document.getElementById('m3u-name').value.trim() || file.name,
+        type: 'm3u-file',
+        rawText,
+        createdAt: Date.now()
+      };
+      await dbPut('playlists', pl);
+      state.playlists = await dbGetAll('playlists');
+      await switchPlaylist(pl.id);
+      renderCurrentView();
+    }
+
+    async function deletePlaylist(id) {
+      await dbDelete('playlists', id);
+      await dbDelete('catalogs', id);
+      await dbDelete('userData', id);
+      state.playlists = await dbGetAll('playlists');
+      if (state.activePlaylist?.id === id) {
+        state.activePlaylist = null;
+        if (state.playlists[0]) await switchPlaylist(state.playlists[0].id);
+      }
+      renderPlaylistSelector();
+      renderCurrentView();
+      showToast('تم حذف القائمة وبياناتها المعزولة');
+    }
+
+    /* ------------------ 8. SETTINGS & SUBSCRIPTION INFO ------------------ */
+    function renderSettingsView(root) {
+      root.innerHTML = `
+        <div class="section-header"><h1 class="section-title">إعدادات التطبيق والأمان</h1></div>
+        <div style="max-width:620px; background:var(--bg-card); border:1px solid var(--border); border-radius:16px; padding:20px;">
+          <div class="form-group">
+            <label>الرمز السري لقفل الأهل (Parental Lock PIN)</label>
+            <input id="set-pin" class="input" value="${escapeHtml(state.settings.parentalPin)}" maxlength="8" />
+          </div>
+          <div class="form-group">
+            <label>رابط بروكسي CORS (اختياري لخوادم IPTV التي تمنع المتصفح)</label>
+            <input id="set-proxy" class="input" value="${escapeHtml(state.settings.corsProxy)}" placeholder="مثال: https://corsproxy.io/?" />
+          </div>
+          <div class="form-group" style="display:flex; align-items:center; gap:10px;">
+            <input id="set-otp" type="checkbox" ${state.settings.emailOtpEnabled ? 'checked' : ''} style="width:18px;height:18px;" />
+            <label style="margin:0;">تفعيل التحقق عبر البريد (saberalma40@gmail.com) عند تسجيل الخروج</label>
+          </div>
+          <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:16px;">
+            <button class="btn btn-primary" onclick="saveSettingsForm()">حفظ الإعدادات</button>
+            <button class="btn btn-danger" onclick="logoutAuth()">تسجيل الخروج لقفل البريد</button>
+          </div>
+        </div>
+      `;
+    }
+
+    async function saveSettingsForm() {
+      state.settings.parentalPin = document.getElementById('set-pin').value.trim() || '0000';
+      state.settings.corsProxy = document.getElementById('set-proxy').value.trim();
+      state.settings.emailOtpEnabled = document.getElementById('set-otp').checked;
+      await saveSettings();
+      showToast('تم حفظ الإعدادات', 'success');
+    }
+
+    function logoutAuth() {
+      localStorage.removeItem('iptv_pro_auth_email');
+      location.reload();
+    }
+
+    function showSubscriptionModal() {
+      const pl = state.activePlaylist;
+      const info = pl?.accountInfo;
+      const body = document.getElementById('modal-body');
+      let expStr = 'غير محدود / M3U';
+      if (info && info.exp_date) {
+        expStr = new Date(Number(info.exp_date) * 1000).toLocaleDateString('ar');
+      }
+      body.innerHTML = `
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+          <h3>حالة الاشتراك والقائمة النشطة</h3>
+          <button class="icon-btn" onclick="closeModal()">✕</button>
+        </div>
+        <p style="margin-bottom:8px;"><b>القائمة:</b> ${escapeHtml(pl?.name || '-')}</p>
+        <p style="margin-bottom:8px;"><b>النوع:</b> ${escapeHtml(pl?.type || '-')}</p>
+        <p style="margin-bottom:8px;"><b>الحالة:</b> <span class="badge">${escapeHtml(info?.status || 'Active')}</span></p>
+        <p style="margin-bottom:8px;"><b>تاريخ الانتهاء:</b> ${expStr}</p>
+        <p style="margin-bottom:8px;"><b>الاتصالات الحالية / المسموحة:</b> ${info ? `${info.active_cons} / ${info.max_connections}` : 'غير متوفر'}</p>
+      `;
+      document.getElementById('modal-root').classList.remove('hidden');
+    }
+    function closeModal() { document.getElementById('modal-root').classList.add('hidden'); }
+
+    /* ------------------ 9. MODERN VIDEO PLAYER + DRAWER + RECORD + CAST + FULLSCREEN ------------------ */
+    function openPlayer(item) {
+      state.player.isOpen = true;
+      state.player.item = item;
+      state.player.kind = item.kind || 'live';
+
+      document.getElementById('player-modal').classList.remove('hidden');
+      document.getElementById('player-title').textContent = item.name;
+      document.getElementById('player-subtitle').textContent = `${state.activePlaylist?.name || ''} • ${item.kind === 'live' ? 'بث مباشر' : 'فيديو'}`;
+      document.getElementById('player-seek-row').classList.toggle('hidden', item.kind === 'live');
+      document.getElementById('player-epg-strip').classList.toggle('hidden', item.kind !== 'live');
+
+      history.pushState({ player: true }, '');
+      populatePlayerDrawerCategories();
+      renderPlayerDrawer();
+      loadMediaIntoVideo(item);
+      loadChannelEPG(item);
+      wakePlayerControls();
+    }
+
+    function closePlayer(fromPopstate = false) {
+      stopRecordingIfActive();
+      destroyStreamEngines();
+      const video = document.getElementById('video-el');
+      video.pause();
+      video.removeAttribute('src');
+      video.load();
+
+      if (document.fullscreenElement) {
+        document.exitFullscreen().catch(() => {});
+      }
+      document.getElementById('player-modal').classList.add('hidden');
+      document.getElementById('player-channel-drawer').classList.add('closed');
+      state.player.isOpen = false;
+    }
+
+    function destroyStreamEngines() {
+      if (state.player.hls) { state.player.hls.destroy(); state.player.hls = null; }
+      if (state.player.mpegts) { state.player.mpegts.destroy(); state.player.mpegts = null; }
+      document.getElementById('hls-quality-select').classList.add('hidden');
+      document.getElementById('hls-audio-select').classList.add('hidden');
+      document.getElementById('hls-sub-select').classList.add('hidden');
+    }
+
+    function loadMediaIntoVideo(item) {
+      destroyStreamEngines();
+      const video = document.getElementById('video-el');
+      const streamUrl = proxifyUrl(item.url);
+
+      // Resume position for VOD
+      const hist = state.userData.history.find(h => h.id === item.id);
+      const resumeSec = (item.kind !== 'live' && hist && hist.position > 5) ? hist.position : 0;
+
+      if (item.url.includes('.m3u8') || (item.kind === 'live' && !/\.(mp4|mkv|ts)$/i.test(item.url))) {
+        if (window.Hls && Hls.isSupported()) {
+          const hls = new Hls({ enableWorker: true, lowLatencyMode: true });
+          state.player.hls = hls;
+          hls.loadSource(streamUrl);
+          hls.attachMedia(video);
+          hls.on(Hls.Events.MANIFEST_PARSED, () => {
+            populateHlsSelectors(hls);
+            if (resumeSec) video.currentTime = resumeSec;
+            video.play().catch(() => {});
+          });
+          hls.on(Hls.Events.ERROR, (ev, data) => {
+            if (data.fatal && item.fallbackTsUrl && window.mpegts && mpegts.isSupported()) {
+              hls.destroy();
+              playWithMpegTs(proxifyUrl(item.fallbackTsUrl), video);
+            }
+          });
+        } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+          video.src = streamUrl;
+          video.play().catch(() => {});
+        }
+      } else if (/\.ts(\?|$)/i.test(item.url) && window.mpegts && mpegts.isSupported()) {
+        playWithMpegTs(streamUrl, video);
+      } else {
+        video.src = streamUrl;
+        video.onloadedmetadata = () => {
+          if (resumeSec && resumeSec < video.duration - 5) video.currentTime = resumeSec;
+          video.play().catch(() => {});
+        };
+      }
+
+      recordWatchHistory(item, resumeSec, 0);
+    }
+
+    function playWithMpegTs(url, video) {
+      const player = mpegts.createPlayer({ type: 'mpegts', isLive: true, url });
+      state.player.mpegts = player;
+      player.attachMediaElement(video);
+      player.load();
+      player.play();
+    }
+
+    function populateHlsSelectors(hls) {
+      const qSel = document.getElementById('hls-quality-select');
+      if (hls.levels && hls.levels.length > 1) {
+        qSel.innerHTML = `<option value="-1">الجودة: تلقائي</option>` +
+          hls.levels.map((l, idx) => `<option value="${idx}">${l.height ? l.height + 'p' : 'Level ' + idx}</option>`).join('');
+        qSel.classList.remove('hidden');
+      }
+      const aSel = document.getElementById('hls-audio-select');
+      if (hls.audioTracks && hls.audioTracks.length > 1) {
+        aSel.innerHTML = hls.audioTracks.map((a, idx) => `<option value="${idx}">صوت: ${escapeHtml(a.name || a.lang || idx)}</option>`).join('');
+        aSel.classList.remove('hidden');
+      }
+      const sSel = document.getElementById('hls-sub-select');
+      if (hls.subtitleTracks && hls.subtitleTracks.length > 0) {
+        sSel.innerHTML = `<option value="-1">ترجمة: إيقاف</option>` +
+          hls.subtitleTracks.map((s, idx) => `<option value="${idx}">ترجمة: ${escapeHtml(s.name || s.lang || idx)}</option>`).join('');
+        sSel.classList.remove('hidden');
+      }
+    }
+    function setHlsQuality(v) { if (state.player.hls) state.player.hls.currentLevel = Number(v); }
+    function setHlsAudio(v) { if (state.player.hls) state.player.hls.audioTrack = Number(v); }
+    function setHlsSubtitle(v) { if (state.player.hls) state.player.hls.subtitleTrack = Number(v); }
+
+    async function loadChannelEPG(item) {
+      const nowEl = document.getElementById('epg-now');
+      const nextEl = document.getElementById('epg-next');
+      const pl = state.activePlaylist;
+      if (!pl || pl.type !== 'xtream' || !item.streamId) {
+        nowEl.textContent = `الآن: ${item.name}`;
+        nextEl.textContent = '';
+        return;
+      }
+      try {
+        const url = `${pl.server.replace(/\/$/, '')}/player_api.php?username=${encodeURIComponent(pl.username)}&password=${encodeURIComponent(pl.password)}&action=get_short_epg&stream_id=${item.streamId}&limit=2`;
+        const res = await fetch(proxifyUrl(url)).then(r => r.json());
+        const list = res.epg_listings || [];
+        if (list[0]) {
+          nowEl.textContent = `الآن: ${decodeBase64UTF8(list[0].title)}`;
+          nextEl.textContent = list[1] ? `التالي: ${decodeBase64UTF8(list[1].title)}` : '';
+        } else {
+          nowEl.textContent = `الآن: ${item.name}`;
+          nextEl.textContent = 'لا يتوفر دليل برامج';
+        }
+      } catch {
+        nowEl.textContent = `الآن: ${item.name}`;
+      }
+    }
+
+    /* Video Controls & Progress Tracking */
+    const videoEl = document.getElementById('video-el');
+    videoEl.addEventListener('timeupdate', () => {
+      if (state.player.kind !== 'live' && isFinite(videoEl.duration)) {
+        document.getElementById('time-cur').textContent = formatTime(videoEl.currentTime);
+        document.getElementById('time-dur').textContent = formatTime(videoEl.duration);
+        document.getElementById('seek-slider').value = (videoEl.currentTime / videoEl.duration) * 100;
+        if (Math.floor(videoEl.currentTime) % 10 === 0 && state.player.item) {
+          recordWatchHistory(state.player.item, videoEl.currentTime, videoEl.duration);
+        }
+      }
+    });
+    videoEl.addEventListener('play', () => { document.getElementById('play-pause-btn').textContent = '⏸ إيقاف مؤقت'; });
+    videoEl.addEventListener('pause', () => { document.getElementById('play-pause-btn').textContent = '▶ تشغيل'; });
+
+    function togglePlayPause() { videoEl.paused ? videoEl.play() : videoEl.pause(); }
+    function seekVideo(pct) { if (isFinite(videoEl.duration)) videoEl.currentTime = (pct / 100) * videoEl.duration; }
+    function toggleMute() {
+      videoEl.muted = !videoEl.muted;
+      document.getElementById('mute-btn').textContent = videoEl.muted ? '🔇' : '🔊';
+    }
+    function setVolume(v) { videoEl.volume = Number(v); videoEl.muted = false; }
+
+    function cycleAspectRatio() {
+      const modes = ['contain', 'cover', 'fill'];
+      state.player.aspectMode = (state.player.aspectMode + 1) % modes.length;
+      videoEl.style.objectFit = modes[state.player.aspectMode];
+      showToast(`نسبة العرض: ${modes[state.player.aspectMode]}`);
+    }
+
+    function toggleFullscreen() {
+      const stage = document.getElementById('player-stage');
+      if (!document.fullscreenElement) {
+        stage.requestFullscreen().catch(err => showToast('تعذر تفعيل ملء الشاشة', 'error'));
+      } else {
+        document.exitFullscreen().catch(() => {});
+      }
+    }
+
+    async function togglePiP() {
+      try {
+        if (document.pictureInPictureElement) await document.exitPictureInPicture();
+        else await videoEl.requestPictureInPicture();
+      } catch {
+        showToast('متصفحك لا يدعم صورة داخل صورة لهذا البث', 'error');
+      }
+    }
+
+    function wakePlayerControls() {
+      const stage = document.getElementById('player-stage');
+      stage.classList.remove('controls-hidden');
+      clearTimeout(state.player.hideTimer);
+      state.player.hideTimer = setTimeout(() => {
+        if (document.getElementById('player-channel-drawer').classList.contains('closed') && !videoEl.paused) {
+          stage.classList.add('controls-hidden');
+        }
+      }, 4000);
+    }
+
+    /* IN-PLAYER CHANNEL DRAWER ("خاصية إظهار قوائم القنوات عند التشغيل") */
+    function togglePlayerDrawer(forceState) {
+      const drawer = document.getElementById('player-channel-drawer');
+      if (typeof forceState === 'boolean') {
+        drawer.classList.toggle('closed', !forceState);
+      } else {
+        drawer.classList.toggle('closed');
+      }
+    }
+
+    function populatePlayerDrawerCategories() {
+      const sel = document.getElementById('drawer-cat-select');
+      const cats = state.player.kind === 'vod' ? state.catalog.vodCategories : state.catalog.liveCategories;
+      sel.innerHTML = `<option value="all">كل التصنيفات (${state.activePlaylist?.name || ''})</option>` +
+        cats.map(c => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`).join('');
+    }
+
+    function renderPlayerDrawer() {
+      const listEl = document.getElementById('drawer-channel-list');
+      const q = document.getElementById('drawer-search').value.trim().toLowerCase();
+      const cat = document.getElementById('drawer-cat-select').value;
+
+      let items = state.player.kind === 'vod' ? state.catalog.vodStreams : state.catalog.liveStreams;
+      if (cat !== 'all') items = items.filter(i => i.categoryId === cat);
+      if (q) items = items.filter(i => i.name.toLowerCase().includes(q));
+
+      listEl.innerHTML = items.slice(0, 120).map(ch => {
+        const isPlaying = state.player.item?.id === ch.id;
+        const enc = encodeURIComponent(JSON.stringify(ch));
+        return `
+          <button class="drawer-ch-item ${isPlaying ? 'playing' : ''}" onclick="switchChannelInPlayer('${enc}')">
+            ${ch.logo ? `<img src="${escapeHtml(ch.logo)}" onerror="this.style.display='none';" />` : ''}
+            <span style="font-size:13px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(ch.name)}</span>
+          </button>
+        `;
+      }).join('') || '<p style="padding:12px; color:#94a3b8; font-size:13px;">لا توجد قنوات مطابقة.</p>';
+    }
+
+    function switchChannelInPlayer(encoded) {
+      const ch = JSON.parse(decodeURIComponent(encoded));
+      state.player.item = ch;
+      document.getElementById('player-title').textContent = ch.name;
+      loadMediaIntoVideo(ch);
+      loadChannelEPG(ch);
+      renderPlayerDrawer();
+    }
+
+    function zapChannel(delta) {
+      const list = state.player.kind === 'vod' ? state.catalog.vodStreams : state.catalog.liveStreams;
+      if (!list.length || !state.player.item) return;
+      const idx = list.findIndex(i => i.id === state.player.item.id);
+      const nextIdx = (idx + delta + list.length) % list.length;
+      const nextItem = list[nextIdx];
+      state.player.item = nextItem;
+      document.getElementById('player-title').textContent = nextItem.name;
+      loadMediaIntoVideo(nextItem);
+      loadChannelEPG(nextItem);
+      renderPlayerDrawer();
+    }
+
+    /* RECORDING ("خاصية التسجيل") */
+    function toggleRecording() {
+      if (state.player.recorder && state.player.recorder.state === 'recording') {
+        stopRecordingIfActive();
+      } else {
+        startRecording();
+      }
+    }
+
+    function startRecording() {
+      const captureFn = videoEl.captureStream || videoEl.mozCaptureStream;
+      if (!captureFn) {
+        return showToast('متصفحك لا يدعم تسجيل البث المباشر (captureStream).', 'error');
+      }
+      try {
+        const stream = captureFn.call(videoEl);
+        const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp8,opus')
+          ? 'video/webm;codecs=vp8,opus'
+          : 'video/webm';
+        const recorder = new MediaRecorder(stream, { mimeType: mime });
+        state.player.recChunks = [];
+
+        recorder.ondataavailable = (e) => {
+          if (e.data && e.data.size > 0) state.player.recChunks.push(e.data);
+        };
+        recorder.onstop = () => {
+          const blob = new Blob(state.player.recChunks, { type: 'video/webm' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          const chName = (state.player.item?.name || 'stream').replace(/[^\w\u0600-\u06FF-]+/g, '_');
+          a.href = url;
+          a.download = `IPTV_Rec_${chName}_${Date.now()}.webm`;
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(url), 5000);
+          showToast('تم حفظ ملف التسجيل على جهازك!', 'success');
+        };
+
+        recorder.start(1000);
+        state.player.recorder = recorder;
+        state.player.recSeconds = 0;
+
+        const btn = document.getElementById('rec-btn');
+        btn.classList.add('recording');
+        btn.textContent = '⏹ إيقاف (00:00)';
+
+        state.player.recTimer = setInterval(() => {
+          state.player.recSeconds++;
+          btn.textContent = `⏹ إيقاف (${formatTime(state.player.recSeconds)})`;
+        }, 1000);
+
+        showToast('بدأ التسجيل...', 'success');
+      } catch (err) {
+        console.error(err);
+        showToast('تعذر التسجيل بسبب قيود الخادم (CORS). جرّب تفعيل CORS Proxy في الإعدادات.', 'error');
+      }
+    }
+
+    function stopRecordingIfActive() {
+      clearInterval(state.player.recTimer);
+      const btn = document.getElementById('rec-btn');
+      btn.classList.remove('recording');
+      btn.textContent = '⏺ تسجيل';
+      if (state.player.recorder && state.player.recorder.state === 'recording') {
+        state.player.recorder.stop();
+        state.player.recorder = null;
+      }
+    }
+
+    /* CAST SUPPORT (Google Cast SDK + W3C Remote Playback + AirPlay) */
+    window['__onGCastApiAvailable'] = function(isAvailable) {
+      if (isAvailable && window.cast && cast.framework) {
+        cast.framework.CastContext.getInstance().setOptions({
+          receiverApplicationId: chrome.cast.media.DEFAULT_MEDIA_RECEIVER_APP_ID,
+          autoJoinPolicy: chrome.cast.AutoJoinPolicy.ORIGIN_SCOPED
+        });
+      }
+    };
+
+    async function triggerCast() {
+      const item = state.player.item;
+      if (!item) return;
+
+      // 1. Try Google Cast SDK (works when hosted on HTTPS or localhost)
+      if (window.cast && cast.framework) {
+        try {
+          const ctx = cast.framework.CastContext.getInstance();
+          await ctx.requestSession();
+          const session = ctx.getCurrentSession();
+          if (session) {
+            const mediaInfo = new chrome.cast.media.MediaInfo(item.url, item.url.includes('.m3u8') ? 'application/x-mpegURL' : 'video/mp4');
+            mediaInfo.metadata = new chrome.cast.media.GenericMediaMetadata();
+            mediaInfo.metadata.title = item.name;
+            const req = new chrome.cast.media.LoadRequest(mediaInfo);
+            await session.loadMedia(req);
+            showToast('جاري البث على شاشة التلفاز!', 'success');
+            return;
+          }
+        } catch (err) {
+          console.warn('Google Cast error:', err);
+        }
+      }
+
+      // 2. Try Safari AirPlay
+      if (typeof videoEl.webkitShowPlaybackTargetPicker === 'function') {
+        videoEl.webkitShowPlaybackTargetPicker();
+        return;
+      }
+
+      // 3. Try W3C Remote Playback API (Chrome Android / Desktop)
+      if (videoEl.remote && typeof videoEl.remote.prompt === 'function') {
+        try {
+          await videoEl.remote.prompt();
+          return;
+        } catch (err) {
+          showToast('لا توجد أجهزة بث متاحة، أو افتح التطبيق عبر HTTPS/Localhost لتفعيل Chromecast.', 'error');
+          return;
+        }
+      }
+
+      showToast('لبث Chromecast افتح الصفحة عبر HTTPS أو localhost أو استخدم قائمة Cast في المتصفح.', 'info');
+    }
+
+    /* Keyboard & Smart TV Remote Shortcuts */
+    document.addEventListener('keydown', (e) => {
+      if (!state.player.isOpen) return;
+      if (['INPUT', 'SELECT'].includes(document.activeElement.tagName)) return;
+      if (e.key === 'f' || e.key === 'F') toggleFullscreen();
+      if (e.key === 'c' || e.key === 'C') togglePlayerDrawer();
+      if (e.key === ' ') { e.preventDefault(); togglePlayPause(); }
+      if (e.key === 'Escape') closePlayer();
+    });
+  </script>
+</body>
+</html>
